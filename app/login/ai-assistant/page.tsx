@@ -2,23 +2,44 @@
 
 import { useState } from "react";
 
+import AIHeader from "@/components/ai/AIHeader";
+import AIStats from "@/components/ai/AIStats";
+import QuickActions from "@/components/ai/QuickActions";
+import SuggestedPrompts from "@/components/ai/SuggestedPrompts";
+import ChatWindow from "@/components/ai/ChatWindow";
+import ChatInput from "@/components/ai/ChatInput";
+
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+};
+
 export default function AIAssistantPage() {
   const [message, setMessage] = useState("");
-  const [messages, setMessages] = useState<
-    { role: string; content: string }[]
-  >([]);
+  const [messages, setMessages] = useState<Message[]>([]);
 
-  async function sendMessage() {
-    if (!message.trim()) return;
+  function newChat() {
+    setMessages([]);
+    setMessage("");
+  }
 
-    const userMessage = {
-      role: "user",
-      content: message,
-    };
+  function openHistory() {
+    alert("🚀 AI History will be available in the next update.");
+  }
 
-    setMessages((prev) => [...prev, userMessage]);
+  async function sendMessage(customMessage?: string) {
+    const currentMessage = (customMessage ?? message).trim();
 
-    const currentMessage = message;
+    if (!currentMessage) return;
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "user",
+        content: currentMessage,
+      },
+    ]);
+
     setMessage("");
 
     try {
@@ -38,65 +59,62 @@ export default function AIAssistantPage() {
         ...prev,
         {
           role: "assistant",
-          content: data.reply,
+          content:
+            data.reply || "No response received from Gemini.",
         },
       ]);
     } catch (error) {
+      console.error(error);
+
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: "Failed to connect AI.",
-        }
+          content:
+            "❌ Failed to connect to Gemini AI.",
+        },
       ]);
     }
   }
 
+  function handlePrompt(prompt: string) {
+    setMessage(prompt);
+    sendMessage(prompt);
+  }
+
+  function handleQuickAction(prompt: string) {
+    setMessage(prompt);
+    sendMessage(prompt);
+  }
+
   return (
     <div className="min-h-screen bg-[#081120] p-8 text-white">
-      <h1 className="mb-8 text-4xl font-bold">
-        AI Assistant
-      </h1>
 
-      <div className="mb-6 h-[500px] overflow-y-auto rounded-2xl bg-white/10 p-4">
+      <AIHeader
+        onNewChat={newChat}
+        onHistory={openHistory}
+      />
 
-        {messages.length === 0 && (
-          <p className="text-gray-400">
-            Ask AI anything...
-          </p>
-        )}
+      <AIStats />
 
-        {messages.map((msg, index) => (
-          <div
-            key={index}
-            className={`mb-4 rounded-xl p-4 ${
-              msg.role === "user"
-                ? "bg-blue-600"
-                : "bg-[#0d1b2a]"
-            }`}
-          >
-            <p>{msg.content}</p>
-          </div>
-        ))}
-      </div>
+      <QuickActions
+        onSelect={handleQuickAction}
+      />
 
-      <div className="flex gap-3">
-        <input
-          value={message}
-          onChange={(e) =>
-            setMessage(e.target.value)
-          }
-          placeholder="Ask AI anything..."
-          className="flex-1 rounded-xl bg-[#0d1b2a] p-4"
-        />
+      <SuggestedPrompts
+        onSelect={handlePrompt}
+      />
 
-        <button
-          onClick={sendMessage}
-          className="rounded-xl bg-blue-600 px-6"
-        >
-          Send
-        </button>
-      </div>
+      <ChatWindow
+        messages={messages}
+      />
+
+      <ChatInput
+        message={message}
+        setMessage={setMessage}
+        sendMessage={() => sendMessage()}
+      />
+
     </div>
   );
 }

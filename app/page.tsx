@@ -1,9 +1,44 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 
 export default function LoginPage() {
   const router = useRouter();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleLogin(e: React.FormEvent) {
+    e.preventDefault();
+  
+    setLoading(true);
+    setError("");
+  
+    // IMPORTANT: Clear any existing session first
+    await supabase.auth.signOut();
+  
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+  
+    setLoading(false);
+  
+    if (error) {
+      alert("LOGIN FAILED: " + error.message);
+      setError(error.message);
+      return;
+    }
+  
+    alert("LOGIN SUCCESS");
+    console.log("SESSION:", data.session);
+  
+    router.push("/login/dashboard");
+  }
 
   return (
     <div className="min-h-screen bg-[#0a1628] flex items-center justify-center px-6">
@@ -18,13 +53,7 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <form
-          className="space-y-5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            router.push("/login/dashboard");
-          }}
-        >
+        <form className="space-y-5" onSubmit={handleLogin}>
           <div>
             <label className="mb-2 block text-sm text-gray-300">
               Email
@@ -33,6 +62,8 @@ export default function LoginPage() {
             <input
               type="email"
               placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-lg border border-white/10 bg-white/10 px-4 py-3 text-white outline-none"
             />
           </div>
@@ -45,26 +76,24 @@ export default function LoginPage() {
             <input
               type="password"
               placeholder="Enter password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-lg border border-white/10 bg-white/10 px-4 py-3 text-white outline-none"
             />
           </div>
 
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex items-center gap-2 text-gray-400">
-              <input type="checkbox" />
-              Remember me
-            </label>
-
-            <a href="#" className="text-blue-400">
-              Forgot Password?
-            </a>
-          </div>
+          {error && (
+            <p className="text-red-400 text-sm">
+              {error}
+            </p>
+          )}
 
           <button
             type="submit"
+            disabled={loading}
             className="w-full rounded-lg bg-blue-600 py-3 font-semibold text-white hover:bg-blue-500"
           >
-            Login
+            {loading ? "Logging in..." : "Login"}
           </button>
         </form>
       </div>

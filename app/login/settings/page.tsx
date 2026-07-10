@@ -1,10 +1,27 @@
-import Sidebar from "@/components/layout/sidebar";
+"use client";
+
+import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 
 export default function SettingsPage() {
-    return (
-      <div className="min-h-screen bg-[#081120] text-white">
-    
-        <main className="p-8">
+  const router = useRouter();
+
+  async function handleLogout() {
+    const confirmed = window.confirm(
+      "Are you sure you want to logout?"
+    );
+
+    if (!confirmed) return;
+
+    await supabase.auth.signOut();
+
+    router.replace("/");
+  }
+
+  return (
+    <div className="min-h-screen bg-[#081120] text-white">
+
+      <main className="p-8">
 
         <div className="mb-10">
           <h1 className="text-4xl font-bold">
@@ -77,7 +94,10 @@ export default function SettingsPage() {
                 Change Password
               </button>
 
-              <button className="rounded-xl bg-red-600 px-6 py-3 font-semibold hover:bg-red-500">
+              <button
+                onClick={handleLogout}
+                className="rounded-xl bg-red-600 px-6 py-3 font-semibold hover:bg-red-500"
+              >
                 Logout
               </button>
 
@@ -87,6 +107,7 @@ export default function SettingsPage() {
         </div>
 
       </main>
+
     </div>
   );
 }

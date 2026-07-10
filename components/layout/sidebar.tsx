@@ -7,42 +7,16 @@ export default function Sidebar() {
   const pathname = usePathname();
 
   const menuItems = [
-    {
-      name: "📊 Dashboard",
-      path: "/login/dashboard",
-    },
-    {
-      name: "👥 Leads",
-      path: "/login/leads",
-    },
-    {
-      name: "🏡 Properties",
-      path: "/login/properties",
-    },
-    {
-      name: "👨‍💼 Customers",
-      path: "/login/customers",
-    },
-    {
-      name: "💬 WhatsApp",
-      path: "/login/whatsapp",
-    },
-    {
-      name: "💼 Deals",
-      path: "/login/deals",
-    },
-    {
-      name: "🤖 AI Assistant",
-      path: "/login/ai-assistant",
-    },
-    {
-      name: "📈 Reports",
-      path: "/login/reports",
-    },
-    {
-      name: "⚙️ Settings",
-      path: "/login/settings",
-    },
+    { name: "📊 Dashboard", path: "/login/dashboard" },
+    { name: "👥 Leads", path: "/login/leads" },
+    { name: "🏡 Properties", path: "/login/properties" },
+    { name: "👨‍💼 Customers", path: "/login/customers" },
+    { name: "💬 WhatsApp", path: "/login/whatsapp" },
+    { name: "💼 Deals", path: "/login/deals" },
+    { name: "🤖 AI Assistant", path: "/login/ai-assistant" },
+    { name: "⚡ Automation", path: "/login/automation" },
+    { name: "📈 Reports", path: "/login/reports" },
+    { name: "⚙️ Settings", path: "/login/settings" },
   ];
 
   return (
