@@ -20,6 +20,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    console.log("API KEY EXISTS:", !!process.env.GEMINI_API_KEY);
+
     const model = genAI.getGenerativeModel({
       model: "gemini-2.5-flash",
     });
@@ -82,7 +84,7 @@ For CRM reports,
 always use tables.
 
 For lead analysis,
-use
+use:
 
 Lead Score
 
@@ -93,8 +95,7 @@ Recommended Action
 Reason
 
 For business insights,
-
-always finish with
+always finish with:
 
 ## AI Recommendation
 
@@ -129,23 +130,14 @@ Real Estate CRM & Business Automation
 Services:
 
 • CRM
-
 • WhatsApp Automation
-
 • AI Assistant
-
 • Lead Management
-
 • Deal Management
-
 • Customer Management
-
 • Sales Automation
-
 • Email Automation
-
 • Reports
-
 • Property Management
 
 ================================================
@@ -163,13 +155,14 @@ ${message}
       reply: response,
     });
 
-  } catch (error) {
-
+  } catch (error: any) {
+    console.error("========== GEMINI ERROR ==========");
     console.error(error);
+    console.error("==================================");
 
     return NextResponse.json(
       {
-        reply: "❌ Sorry, I couldn't connect to Gemini AI.",
+        reply: error?.message || JSON.stringify(error),
       },
       {
         status: 500,

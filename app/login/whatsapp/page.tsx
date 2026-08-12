@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Sidebar from "@/components/layout/sidebar";
 import { supabase } from "../../../lib/supabase";
 
 export default function WhatsAppPage() {
@@ -13,9 +12,17 @@ export default function WhatsAppPage() {
   }, []);
 
   async function fetchCustomers() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
     const { data, error } = await supabase
       .from("customers")
-      .select("*");
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
 
     if (!error && data) {
       setCustomers(data);
@@ -26,12 +33,19 @@ export default function WhatsAppPage() {
     id: number,
     followUpStatus: string
   ) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
     const { error } = await supabase
       .from("customers")
       .update({
         FollowUpStatus: followUpStatus,
       })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("user_id", user.id);
 
     if (error) {
       alert("Failed to update status");
@@ -40,9 +54,9 @@ export default function WhatsAppPage() {
 
     fetchCustomers();
   }
+
   return (
     <div className="min-h-screen bg-[#081120] text-white">
-  
       <main className="p-8">
 
         <div className="flex items-center justify-between">
@@ -86,8 +100,7 @@ export default function WhatsAppPage() {
             <h2 className="mt-2 text-3xl font-bold text-green-400">
               {
                 customers.filter(
-                  (c) =>
-                    c.FollowUpStatus === "Contacted"
+                  (c) => c.FollowUpStatus === "Contacted"
                 ).length
               }
             </h2>
@@ -103,8 +116,7 @@ export default function WhatsAppPage() {
                 customers.filter(
                   (c) =>
                     !c.FollowUpStatus ||
-                    c.FollowUpStatus ===
-                      "Not Contacted"
+                    c.FollowUpStatus === "Not Contacted"
                 ).length
               }
             </h2>
@@ -138,18 +150,14 @@ export default function WhatsAppPage() {
                   .filter((customer) =>
                     customer.CustomerName
                       ?.toLowerCase()
-                      .includes(
-                        search.toLowerCase()
-                      )
+                      .includes(search.toLowerCase())
                   )
                   .map((customer) => (
-
                     <tr
                       key={customer.id}
                       className="border-b border-white/10"
                     >
-
-                      <td className="p-4">
+                                          <td className="p-4">
                         {customer.CustomerName}
                       </td>
 
@@ -176,21 +184,10 @@ export default function WhatsAppPage() {
                           }
                           className="rounded bg-[#0d1b2a] p-2"
                         >
-                          <option>
-                            Not Contacted
-                          </option>
-
-                          <option>
-                            Contacted
-                          </option>
-
-                          <option>
-                            Followed Up
-                          </option>
-
-                          <option>
-                            Site Visit Scheduled
-                          </option>
+                          <option>Not Contacted</option>
+                          <option>Contacted</option>
+                          <option>Followed Up</option>
+                          <option>Site Visit Scheduled</option>
                         </select>
 
                       </td>
@@ -200,6 +197,7 @@ export default function WhatsAppPage() {
                         <a
                           href={`https://wa.me/${customer.Phone}`}
                           target="_blank"
+                          rel="noopener noreferrer"
                           className="rounded-lg bg-green-600 px-4 py-2 hover:bg-green-500"
                         >
                           WhatsApp
@@ -208,7 +206,6 @@ export default function WhatsAppPage() {
                       </td>
 
                     </tr>
-
                   ))}
 
               </tbody>

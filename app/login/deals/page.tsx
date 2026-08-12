@@ -11,9 +11,17 @@ export default function DealsPage() {
   }, []);
 
   async function fetchDeals() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
     const { data, error } = await supabase
       .from("deals")
-      .select("*");
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
 
     if (!error && data) {
       setDeals(data);
@@ -52,7 +60,6 @@ export default function DealsPage() {
         total + Number(deal.DealValueNumber || 0),
       0
     );
-
   return (
     <div className="min-h-screen bg-[#081120] p-8 text-white">
 

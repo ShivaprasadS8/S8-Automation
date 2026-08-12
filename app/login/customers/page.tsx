@@ -30,113 +30,126 @@ export default function CustomersPage() {
   }, []);
 
   async function fetchCustomers() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+  
+    if (!user) return;
+  
     const { data, error } = await supabase
       .from("customers")
-      .select("*");
-
-    console.log(data);
-    console.log(error);
-
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+  
     if (!error && data) {
       setCustomers(data);
     }
   }
 
   async function saveCustomer() {
-
     if (isEditing && editingId) {
-
       const { error } = await supabase
         .from("customers")
         .update({
           CustomerName: customerName,
           Phone: phone,
           Email: email,
-          InterestedProperty:
-            interestedProperty,
+          InterestedProperty: interestedProperty,
           Budget: budget,
           Status: status,
         })
         .eq("id", editingId);
-
+  
       if (error) {
         alert("Failed to update customer");
         return;
       }
-
+  
       alert("Customer Updated!");
-
+  
       setCustomerName("");
       setPhone("");
       setEmail("");
       setInterestedProperty("");
       setBudget("");
       setStatus("Active");
-
+  
       setEditingId(null);
       setIsEditing(false);
-
       setShowForm(false);
-
+  
       fetchCustomers();
-
       return;
     }
-
+  
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+  
+    if (!user) {
+      alert("Please login first");
+      return;
+    }
+  
     const { error } = await supabase
       .from("customers")
       .insert([
         {
+          user_id: user.id,
           CustomerName: customerName,
           Phone: phone,
           Email: email,
-          InterestedProperty:
-            interestedProperty,
+          InterestedProperty: interestedProperty,
           Budget: budget,
           Status: status,
         },
       ]);
-
+  
     if (error) {
       alert("Failed to save customer");
       console.log(error);
       return;
     }
-
+  
     alert("Customer Saved!");
-
+  
     setCustomerName("");
     setPhone("");
     setEmail("");
     setInterestedProperty("");
     setBudget("");
     setStatus("Active");
-
+  
     setShowForm(false);
-
+  
     fetchCustomers();
   }
-
   async function deleteCustomer(id: number) {
-
-    const confirmDelete = confirm(
-      "Delete this customer?"
-    );
-
+    const confirmDelete = confirm("Delete this customer?");
+  
     if (!confirmDelete) return;
-
+  
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+  
+    if (!user) return;
+  
     const { error } = await supabase
       .from("customers")
       .delete()
-      .eq("id", id);
-
+      .eq("id", id)
+      .eq("user_id", user.id);
+  
     if (error) {
       alert("Failed to delete customer");
       return;
     }
-
+  
     fetchCustomers();
   }
+  
   return (
     <div className="min-h-screen bg-[#081120] text-white">
   
@@ -236,7 +249,6 @@ export default function CustomersPage() {
           </div>
 
         )}
-
         <div className="flex items-center justify-between">
 
           <div>
@@ -330,8 +342,7 @@ export default function CustomersPage() {
               {
                 customers.filter(
                   (customer) =>
-                    (customer.Status ||
-                      "Active") === "Active"
+                    (customer.Status || "Active") === "Active"
                 ).length
               }
             </h2>
@@ -348,8 +359,7 @@ export default function CustomersPage() {
               {
                 customers.filter(
                   (customer) =>
-                    customer.Status ===
-                    "Closed"
+                    customer.Status === "Closed"
                 ).length
               }
             </h2>
@@ -357,139 +367,120 @@ export default function CustomersPage() {
           </div>
 
         </div>
+
         <div className="mt-8 rounded-2xl bg-white/10 p-6">
 
-<h2 className="mb-6 text-2xl font-bold">
-  Customers List
-</h2>
+          <h2 className="mb-6 text-2xl font-bold">
+            Customers List
+          </h2>
 
-<div className="overflow-x-auto">
+          <div className="overflow-x-auto">
 
-  <table className="w-full text-left">
+            <table className="w-full text-left">
 
-    <thead>
-      <tr className="border-b border-white/10">
-        <th className="p-4">Customer</th>
-        <th className="p-4">Phone</th>
-        <th className="p-4">Property</th>
-        <th className="p-4">Budget</th>
-        <th className="p-4">Status</th>
-        <th className="p-4">Actions</th>
-      </tr>
-    </thead>
+              <thead>
+                <tr className="border-b border-white/10">
+                  <th className="p-4">Customer</th>
+                  <th className="p-4">Phone</th>
+                  <th className="p-4">Property</th>
+                  <th className="p-4">Budget</th>
+                  <th className="p-4">Status</th>
+                  <th className="p-4">Actions</th>
+                </tr>
+              </thead>
 
-    <tbody>
+              <tbody>
 
-      {customers
-        .filter((customer) =>
-          customer.CustomerName
-            ?.toLowerCase()
-            .includes(
-              search.toLowerCase()
-            )
-        )
-        .filter((customer) =>
-          statusFilter === "All"
-            ? true
-            : (customer.Status || "Active") ===
-              statusFilter
-        )
-        .map((customer) => (
+                {customers
+                  .filter((customer) =>
+                    customer.CustomerName
+                      ?.toLowerCase()
+                      .includes(search.toLowerCase())
+                  )
+                  .filter((customer) =>
+                    statusFilter === "All"
+                      ? true
+                      : (customer.Status || "Active") === statusFilter
+                  )
+                  .map((customer) => (
 
-          <tr
-            key={customer.id}
-            className="border-b border-white/10"
-          >
+                    <tr
+                      key={customer.id}
+                      className="border-b border-white/10"
+                    >
 
-            <td className="p-4">
-              {customer.CustomerName}
-            </td>
+                      <td className="p-4">
+                        {customer.CustomerName}
+                      </td>
 
-            <td className="p-4">
-              {customer.Phone || "-"}
-            </td>
+                      <td className="p-4">
+                        {customer.Phone || "-"}
+                      </td>
 
-            <td className="p-4">
-              {customer.InterestedProperty || "-"}
-            </td>
+                      <td className="p-4">
+                        {customer.InterestedProperty || "-"}
+                      </td>
 
-            <td className="p-4">
-              {customer.Budget || "-"}
-            </td>
+                      <td className="p-4">
+                        {customer.Budget || "-"}
+                      </td>
 
-            <td className="p-4">
-              {customer.Status || "Active"}
-            </td>
+                      <td className="p-4">
+                        {customer.Status || "Active"}
+                      </td>
 
-            <td className="p-4">
+                      <td className="p-4">
 
-              <div className="flex gap-2">
+                        <div className="flex gap-2">
 
-                <button
-                  onClick={() => {
+                          <button
+                            onClick={() => {
 
-                    setIsEditing(true);
-                    setEditingId(customer.id);
+                              setIsEditing(true);
+                              setEditingId(customer.id);
 
-                    setCustomerName(
-                      customer.CustomerName || ""
-                    );
+                              setCustomerName(customer.CustomerName || "");
+                              setPhone(customer.Phone || "");
+                              setEmail(customer.Email || "");
+                              setInterestedProperty(customer.InterestedProperty || "");
+                              setBudget(customer.Budget || "");
+                              setStatus(customer.Status || "Active");
 
-                    setPhone(
-                      customer.Phone || ""
-                    );
+                              setShowForm(true);
 
-                    setEmail(
-                      customer.Email || ""
-                    );
+                            }}
+                            className="rounded bg-yellow-500 px-3 py-1 text-black hover:bg-yellow-400"
+                          >
+                            ✏️ Edit
+                          </button>
 
-                    setInterestedProperty(
-                      customer.InterestedProperty || ""
-                    );
+                          <button
+                            onClick={() =>
+                              deleteCustomer(customer.id)
+                            }
+                            className="rounded bg-red-600 px-3 py-1 hover:bg-red-500"
+                          >
+                            🗑 Delete
+                          </button>
 
-                    setBudget(
-                      customer.Budget || ""
-                    );
+                        </div>
 
-                    setStatus(
-                      customer.Status || "Active"
-                    );
+                      </td>
 
-                    setShowForm(true);
+                    </tr>
 
-                  }}
-                  className="rounded bg-yellow-500 px-3 py-1 text-black hover:bg-yellow-400"
-                >
-                  ✏️ Edit
-                </button>
+                  ))}
 
-                <button
-                  onClick={() =>
-                    deleteCustomer(customer.id)
-                  }
-                  className="rounded bg-red-600 px-3 py-1 hover:bg-red-500"
-                >
-                  🗑 Delete
-                </button>
+              </tbody>
 
-              </div>
+            </table>
 
-            </td>
+          </div>
 
-          </tr>
+        </div>
 
-        ))}
+      </main>
 
-    </tbody>
-
-  </table>
-
-</div>
-
-</div>
-
-</main>
-
-</div>
-);
+    </div>
+  );
 }

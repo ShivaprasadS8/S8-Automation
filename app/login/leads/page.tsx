@@ -23,13 +23,18 @@ export default function LeadsPage() {
   }, []);
 
   async function fetchLeads() {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
     const { data, error } = await supabase
       .from("leads")
-      .select("*");
-  
-    console.log("DATA:", data);
-    console.log("ERROR:", error);
-  
+      .select("*")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+
     if (!error && data) {
       setLeads(data);
     }
@@ -72,10 +77,20 @@ export default function LeadsPage() {
       return;
     }
 
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      alert("Please login first");
+      return;
+    }
+
     const { error } = await supabase
       .from("leads")
       .insert([
         {
+          user_id: user.id,
           Name: name,
           Phone: phone,
           Source: source,
@@ -106,10 +121,17 @@ export default function LeadsPage() {
   }
 
   async function convertToDeal(lead: any) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
     const { error } = await supabase
       .from("deals")
       .insert([
         {
+          user_id: user.id,
           CustomerName: lead.Name,
           Phone: lead.Phone || "",
           Property: lead.Location || "",
@@ -118,89 +140,103 @@ export default function LeadsPage() {
           DealValueNumber: 0,
         },
       ]);
-  
+
     if (error) {
       alert("Failed to convert lead");
       console.log(error);
       return;
     }
-  
+
     alert("Lead Converted To Deal Successfully!");
   }
-  
+
   async function convertToCustomer(lead: any) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
+
     const { error } = await supabase
       .from("customers")
       .insert([
         {
+          user_id: user.id,
           CustomerName: lead.Name,
           Phone: lead.Phone || "",
           InterestedProperty: lead.Location || "",
           FollowUpStatus: "Not Contacted",
         },
       ]);
-  
+
     if (error) {
       alert("Failed to convert lead");
       console.log(error);
       return;
     }
-  
+
     alert("Lead Converted To Customer Successfully!");
   }
-  
+
   async function convertLead(lead: any) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return;
 
     const { error: customerError } = await supabase
       .from("customers")
       .insert([
         {
+          user_id: user.id,
           CustomerName: lead.Name,
           Phone: lead.Phone,
           InterestedProperty: "",
           FollowUpStatus: "Not Contacted",
         },
       ]);
-  
+
     if (customerError) {
       alert("Failed to create customer");
       return;
     }
-  
+
     const { error: deleteError } = await supabase
       .from("leads")
       .delete()
       .eq("id", lead.id);
-  
+
     if (deleteError) {
       alert("Customer created but lead not deleted");
       return;
     }
-  
+
     alert("Lead Converted Successfully!");
-  
+
     fetchLeads();
   }
+
   async function deleteLead(id: number) {
     const confirmDelete = confirm(
       "Are you sure you want to delete this lead?"
     );
-
+  
     if (!confirmDelete) return;
-
+  
     const { error } = await supabase
       .from("leads")
       .delete()
       .eq("id", id);
-
+  
     if (error) {
       alert("Failed to delete lead");
       return;
     }
-
+  
     fetchLeads();
   }
-
+  
   return (
     <div className="min-h-screen bg-[#081120] text-white">
       <main className="p-8">
