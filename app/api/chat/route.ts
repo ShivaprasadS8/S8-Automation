@@ -1,9 +1,9 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenAI } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
 
-const genAI = new GoogleGenerativeAI(
-  process.env.GEMINI_API_KEY!
-);
+const ai = new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY!,
+});
 
 export async function POST(req: NextRequest) {
   try {
@@ -20,13 +20,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    console.log("API KEY EXISTS:", !!process.env.GEMINI_API_KEY);
-
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash-lite",
-    });
-
-    const result = await model.generateContent(`
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: `
 You are S8 Automation AI.
 
 You are the world's best AI assistant for Real Estate CRM, Sales, Marketing, Customer Support and Business Automation.
@@ -84,7 +80,7 @@ For CRM reports,
 always use tables.
 
 For lead analysis,
-use:
+always include:
 
 Lead Score
 
@@ -147,12 +143,11 @@ USER QUESTION
 ================================================
 
 ${message}
-`);
-
-    const response = result.response.text();
+`,
+    });
 
     return NextResponse.json({
-      reply: response,
+      reply: response.text ?? "No response received from Gemini.",
     });
 
   } catch (error: any) {
@@ -162,7 +157,7 @@ ${message}
 
     return NextResponse.json(
       {
-        reply: error?.message || JSON.stringify(error),
+        reply: error?.message || "Unknown Gemini Error",
       },
       {
         status: 500,
