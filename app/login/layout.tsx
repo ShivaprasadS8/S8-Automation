@@ -1,8 +1,10 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { WorkspaceProvider } from "@/context/WorkspaceContext";
 import Sidebar from "../../components/layout/sidebar";
 
 export default function LoginLayout({
@@ -51,12 +53,14 @@ export default function LoginLayout({
   }
 
   return (
-    <div className="flex min-h-screen bg-[#081120]">
-      <Sidebar />
+    <WorkspaceProvider>
+      <div className="flex min-h-screen bg-[#081120]">
+        <Sidebar />
 
-      <main className="flex-1 overflow-auto">
-        {children}
-      </main>
-    </div>
+        <main className="flex-1 overflow-auto">
+          {children}
+        </main>
+      </div>
+    </WorkspaceProvider>
   );
 }

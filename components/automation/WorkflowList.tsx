@@ -1,3 +1,4 @@
+
 "use client";
 
 import WorkflowCard from "./WorkflowCard";
@@ -12,13 +13,11 @@ export default function WorkflowList() {
 
   return (
     <div className="mb-10">
-
       <h2 className="mb-6 text-3xl font-bold">
         Automation Workflows
       </h2>
 
       <div className="grid gap-6 lg:grid-cols-2">
-
         {workflows.map((workflow) => (
           <WorkflowCard
             key={workflow.id}
@@ -30,9 +29,7 @@ export default function WorkflowList() {
             onToggle={() => toggleWorkflow(workflow.id)}
           />
         ))}
-
       </div>
-
     </div>
   );
 }

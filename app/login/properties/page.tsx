@@ -1,10 +1,16 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { supabase } from "../../../lib/supabase";
+import { useWorkspace } from "@/context/WorkspaceContext";
+import type { Property } from "@/types/database";
 
 export default function PropertiesPage() {
-  const [properties, setProperties] = useState<any[]>([]);
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
+
+  const [properties, setProperties] = useState<Property[]>([]);
   const [showForm, setShowForm] = useState(false);
 
   const [propertyName, setPropertyName] = useState("");
@@ -22,26 +28,84 @@ export default function PropertiesPage() {
   const [isEditing, setIsEditing] = useState(false);
 
   useEffect(() => {
-    fetchProperties();
-  }, []);
+    let cancelled = false;
+
+    async function loadProperties() {
+      if (!workspaceId) {
+        setProperties([]);
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("properties")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false });
+
+      if (cancelled) return;
+
+      if (!error && data) {
+        setProperties(data as Property[]);
+      } else if (error) {
+        console.error("Failed to fetch properties:", error);
+      }
+    }
+
+    void loadProperties();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
 
   async function fetchProperties() {
+    if (!workspaceId) {
+      setProperties([]);
+      return;
+    }
+
     const { data, error } = await supabase
       .from("properties")
-      .select("*");
-
-    console.log("DATA:", data);
-    console.log("ERROR:", error);
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false });
 
     if (!error && data) {
-      setProperties(data);
+      setProperties(data as Property[]);
+    } else if (error) {
+      console.error("Failed to fetch properties:", error);
     }
   }
 
+  function resetForm() {
+    setPropertyName("");
+    setLocation("");
+    setType("");
+    setPrice("");
+    setBedrooms("");
+    setArea("");
+    setStatus("Available");
+    setEditingId(null);
+    setIsEditing(false);
+  }
+
   async function saveProperty() {
+    if (!workspaceId) {
+      alert("Workspace is not available. Please try again.");
+      return;
+    }
 
-    if (isEditing && editingId) {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
 
+    if (authError || !user) {
+      alert("Please login first");
+      return;
+    }
+
+    if (isEditing && editingId !== null) {
       const { error } = await supabase
         .from("properties")
         .update({
@@ -53,30 +117,21 @@ export default function PropertiesPage() {
           Area: area,
           Status: status,
         })
-        .eq("id", editingId);
+        .eq("id", editingId)
+        .eq("workspace_id", workspaceId);
 
       if (error) {
+        console.error("Property update failed:", error);
         alert("Failed to update property");
         return;
       }
 
       alert("Property Updated!");
 
-      setEditingId(null);
-      setIsEditing(false);
-
-      setPropertyName("");
-      setLocation("");
-      setType("");
-      setPrice("");
-      setBedrooms("");
-      setArea("");
-      setStatus("Available");
-
+      resetForm();
       setShowForm(false);
 
-      fetchProperties();
-
+      await fetchProperties();
       return;
     }
 
@@ -84,6 +139,8 @@ export default function PropertiesPage() {
       .from("properties")
       .insert([
         {
+          user_id: user.id,
+          workspace_id: workspaceId,
           PropertyName: propertyName,
           Location: location,
           Type: type,
@@ -95,27 +152,24 @@ export default function PropertiesPage() {
       ]);
 
     if (error) {
+      console.error("Property save failed:", error);
       alert("Failed to save property");
-      console.log(error);
       return;
     }
 
     alert("Property Saved Successfully!");
 
-    setPropertyName("");
-    setLocation("");
-    setType("");
-    setPrice("");
-    setBedrooms("");
-    setArea("");
-    setStatus("Available");
-
+    resetForm();
     setShowForm(false);
 
-    fetchProperties();
+    await fetchProperties();
   }
 
   async function deleteProperty(id: number) {
+    if (!workspaceId) {
+      alert("Workspace is not available. Please try again.");
+      return;
+    }
 
     const confirmDelete = confirm(
       "Are you sure you want to delete this property?"
@@ -126,25 +180,27 @@ export default function PropertiesPage() {
     const { error } = await supabase
       .from("properties")
       .delete()
-      .eq("id", id);
+      .eq("id", id)
+      .eq("workspace_id", workspaceId);
 
     if (error) {
+      console.error("Property deletion failed:", error);
       alert("Failed to delete property");
       return;
     }
 
-    fetchProperties();
+    await fetchProperties();
   }
+
   return (
     <div className="min-h-screen bg-[#081120] text-white">
-  
       <main className="p-8">
 
         {showForm && (
           <div className="mb-6 rounded-xl bg-white/10 p-6">
 
             <h2 className="mb-4 text-2xl font-bold">
-              New Property
+              {isEditing ? "Edit Property" : "New Property"}
             </h2>
 
             <input
@@ -164,7 +220,7 @@ export default function PropertiesPage() {
             <input
               value={type}
               onChange={(e) => setType(e.target.value)}
-              placeholder="Type"
+              placeholder="Property Type"
               className="mb-3 w-full rounded-lg bg-white/10 p-3"
             />
 
@@ -185,7 +241,7 @@ export default function PropertiesPage() {
             <input
               value={area}
               onChange={(e) => setArea(e.target.value)}
-              placeholder="Area"
+              placeholder="Area (sq ft)"
               className="mb-3 w-full rounded-lg bg-white/10 p-3"
             />
 
@@ -199,21 +255,22 @@ export default function PropertiesPage() {
             </select>
 
             <div className="flex gap-3">
-
               <button
                 onClick={saveProperty}
                 className="rounded-lg bg-green-600 px-4 py-2"
               >
-                Save Property
+                {isEditing ? "Update Property" : "Save Property"}
               </button>
 
               <button
-                onClick={() => setShowForm(false)}
+                onClick={() => {
+                  setShowForm(false);
+                  resetForm();
+                }}
                 className="rounded-lg bg-red-600 px-4 py-2"
               >
                 Close
               </button>
-
             </div>
 
           </div>
@@ -227,12 +284,15 @@ export default function PropertiesPage() {
             </h1>
 
             <p className="mt-2 text-gray-400">
-              Manage your real estate inventory
+              Manage all your properties
             </p>
           </div>
 
           <button
-            onClick={() => setShowForm(true)}
+            onClick={() => {
+              resetForm();
+              setShowForm(true);
+            }}
             className="rounded-xl bg-blue-600 px-6 py-3 font-semibold"
           >
             + Add Property
@@ -250,7 +310,6 @@ export default function PropertiesPage() {
         </div>
 
         <div className="mb-6 flex gap-3">
-
           <button
             onClick={() => setStatusFilter("All")}
             className="rounded-lg bg-blue-600 px-4 py-2"
@@ -271,26 +330,19 @@ export default function PropertiesPage() {
           >
             Sold
           </button>
-
         </div>
 
         <div className="grid gap-6 md:grid-cols-3">
 
           <div className="rounded-2xl bg-white/10 p-6">
-            <p className="text-gray-400">
-              Total Properties
-            </p>
-
+            <p className="text-gray-400">Total Properties</p>
             <h2 className="mt-2 text-3xl font-bold">
               {properties.length}
             </h2>
           </div>
 
           <div className="rounded-2xl bg-white/10 p-6">
-            <p className="text-gray-400">
-              Available
-            </p>
-
+            <p className="text-gray-400">Available</p>
             <h2 className="mt-2 text-3xl font-bold text-green-400">
               {
                 properties.filter(
@@ -302,150 +354,127 @@ export default function PropertiesPage() {
           </div>
 
           <div className="rounded-2xl bg-white/10 p-6">
-            <p className="text-gray-400">
-              Sold
-            </p>
-
+            <p className="text-gray-400">Sold</p>
             <h2 className="mt-2 text-3xl font-bold text-red-400">
               {
                 properties.filter(
-                  (property) =>
-                    property.Status === "Sold"
+                  (property) => property.Status === "Sold"
                 ).length
               }
             </h2>
           </div>
 
         </div>
+
         <div className="mt-8 rounded-2xl bg-white/10 p-6">
 
-<h2 className="mb-6 text-2xl font-bold">
-  Properties List
-</h2>
+          <h2 className="mb-6 text-2xl font-bold">
+            Properties List
+          </h2>
 
-<div className="overflow-x-auto">
+          <div className="overflow-x-auto">
 
-  <table className="w-full text-left">
+            <table className="w-full text-left">
 
-    <thead>
-      <tr className="border-b border-white/10">
-        <th className="p-4">Property</th>
-        <th className="p-4">Location</th>
-        <th className="p-4">Price</th>
-        <th className="p-4">Status</th>
-        <th className="p-4">Actions</th>
-      </tr>
-    </thead>
+              <thead>
+                <tr className="border-b border-white/10">
+                  <th className="p-4">Property</th>
+                  <th className="p-4">Location</th>
+                  <th className="p-4">Type</th>
+                  <th className="p-4">Price</th>
+                  <th className="p-4">Status</th>
+                  <th className="p-4">Actions</th>
+                </tr>
+              </thead>
 
-    <tbody>
+              <tbody>
 
-      {properties
-        .filter((property) =>
-          property.PropertyName?.toLowerCase().includes(
-            search.toLowerCase()
-          )
-        )
-        .filter((property) =>
-          statusFilter === "All"
-            ? true
-            : (property.Status || "Available") === statusFilter
-        )
-        .map((property) => (
+                {properties
+                  .filter((property) =>
+                    property.PropertyName
+                      ?.toLowerCase()
+                      .includes(search.toLowerCase())
+                  )
+                  .filter((property) =>
+                    statusFilter === "All"
+                      ? true
+                      : (property.Status || "Available") === statusFilter
+                  )
+                  .map((property) => (
 
-          <tr
-            key={property.id}
-            className="border-b border-white/10"
-          >
+                    <tr
+                      key={property.id}
+                      className="border-b border-white/10"
+                    >
 
-            <td className="p-4">
-              {property.PropertyName}
-            </td>
+                      <td className="p-4">
+                        {property.PropertyName}
+                      </td>
 
-            <td className="p-4">
-              {property.Location || "-"}
-            </td>
+                      <td className="p-4">
+                        {property.Location || "-"}
+                      </td>
 
-            <td className="p-4">
-              {property.Price || "-"}
-            </td>
+                      <td className="p-4">
+                        {property.Type || "-"}
+                      </td>
 
-            <td className="p-4">
-              {property.Status || "Available"}
-            </td>
+                      <td className="p-4">
+                        {property.Price || "-"}
+                      </td>
 
-            <td className="p-4">
+                      <td className="p-4">
+                        {property.Status || "Available"}
+                      </td>
 
-              <div className="flex gap-2">
+                      <td className="p-4">
 
-                <button
-                  onClick={() => {
+                        <div className="flex gap-2">
 
-                    setIsEditing(true);
-                    setEditingId(property.id);
+                          <button
+                            onClick={() => {
+                              setIsEditing(true);
+                              setEditingId(property.id);
 
-                    setPropertyName(
-                      property.PropertyName || ""
-                    );
+                              setPropertyName(property.PropertyName || "");
+                              setLocation(property.Location || "");
+                              setType(property.Type || "");
+                              setPrice(property.Price || "");
+                              setBedrooms(property.Bedrooms || "");
+                              setArea(property.Area || "");
+                              setStatus(property.Status || "Available");
 
-                    setLocation(
-                      property.Location || ""
-                    );
+                              setShowForm(true);
+                            }}
+                            className="rounded bg-yellow-500 px-3 py-1 text-black hover:bg-yellow-400"
+                          >
+                            ✏️ Edit
+                          </button>
 
-                    setType(
-                      property.Type || ""
-                    );
+                          <button
+                            onClick={() => deleteProperty(property.id)}
+                            className="rounded bg-red-600 px-3 py-1 hover:bg-red-500"
+                          >
+                            🗑 Delete
+                          </button>
 
-                    setPrice(
-                      property.Price || ""
-                    );
+                        </div>
 
-                    setBedrooms(
-                      property.Bedrooms || ""
-                    );
+                      </td>
 
-                    setArea(
-                      property.Area || ""
-                    );
+                    </tr>
 
-                    setStatus(
-                      property.Status || "Available"
-                    );
+                  ))}
 
-                    setShowForm(true);
+              </tbody>
 
-                  }}
-                  className="rounded bg-yellow-500 px-3 py-1 text-black hover:bg-yellow-400"
-                >
-                  ✏️ Edit
-                </button>
+            </table>
 
-                <button
-                  onClick={() =>
-                    deleteProperty(property.id)
-                  }
-                  className="rounded bg-red-600 px-3 py-1 hover:bg-red-500"
-                >
-                  🗑 Delete
-                </button>
+          </div>
 
-              </div>
+        </div>
 
-            </td>
-
-          </tr>
-
-        ))}
-
-    </tbody>
-
-  </table>
-
-</div>
-
-</div>
-
-</main>
-
-</div>
-);
+      </main>
+    </div>
+  );
 }

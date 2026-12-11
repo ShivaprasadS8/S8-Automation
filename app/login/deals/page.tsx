@@ -1,22 +1,64 @@
+
 "use client";
 
 import { useEffect, useState } from "react";
 import { supabase } from "../../../lib/supabase";
+import { useWorkspace } from "@/context/WorkspaceContext";
+import type { Deal } from "@/types/database";
 
 export default function DealsPage() {
-  const [deals, setDeals] = useState<any[]>([]);
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
+
+  const [deals, setDeals] = useState<Deal[]>([]);
 
   useEffect(() => {
-    fetchDeals();
-  }, []);
+    let cancelled = false;
+
+    async function loadDeals() {
+      if (!workspaceId) return;
+
+      const { data, error } = await supabase
+        .from("deals")
+        .select("*")
+        .eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false });
+
+      if (cancelled) return;
+
+      if (error) {
+        console.error("Failed to fetch deals:", error);
+        return;
+      }
+
+      if (data) {
+        setDeals(data as Deal[]);
+      }
+    }
+
+    void loadDeals();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
 
   async function fetchDeals() {
+    if (!workspaceId) return;
+
     const { data, error } = await supabase
       .from("deals")
-      .select("*");
+      .select("*")
+      .eq("workspace_id", workspaceId)
+      .order("created_at", { ascending: false });
 
-    if (!error && data) {
-      setDeals(data);
+    if (error) {
+      console.error("Failed to fetch deals:", error);
+      return;
+    }
+
+    if (data) {
+      setDeals(data as Deal[]);
     }
   }
 
@@ -24,19 +66,26 @@ export default function DealsPage() {
     id: number,
     stage: string
   ) {
+    if (!workspaceId) {
+      alert("Workspace is not available.");
+      return;
+    }
+
     const { error } = await supabase
       .from("deals")
       .update({
         Stage: stage,
       })
-      .eq("id", id);
+      .eq("id", id)
+      .eq("workspace_id", workspaceId);
 
     if (error) {
+      console.error("Deal stage update failed:", error);
       alert("Failed to update stage");
       return;
     }
 
-    fetchDeals();
+    await fetchDeals();
   }
 
   const pipelineValue = deals.reduce(
@@ -80,8 +129,7 @@ export default function DealsPage() {
           <h2 className="mt-2 text-3xl font-bold text-blue-400">
             {
               deals.filter(
-                (deal) =>
-                  deal.Stage === "Contacted"
+                (deal) => deal.Stage === "Contacted"
               ).length
             }
           </h2>
@@ -95,8 +143,7 @@ export default function DealsPage() {
           <h2 className="mt-2 text-3xl font-bold text-yellow-400">
             {
               deals.filter(
-                (deal) =>
-                  deal.Stage === "Negotiation"
+                (deal) => deal.Stage === "Negotiation"
               ).length
             }
           </h2>
@@ -110,8 +157,7 @@ export default function DealsPage() {
           <h2 className="mt-2 text-3xl font-bold text-green-400">
             {
               deals.filter(
-                (deal) =>
-                  deal.Stage === "Booked"
+                (deal) => deal.Stage === "Booked"
               ).length
             }
           </h2>
@@ -145,99 +191,111 @@ export default function DealsPage() {
           All Deals
         </h2>
 
-        <table className="w-full">
+        <div className="overflow-x-auto">
 
-          <thead>
-            <tr className="border-b border-white/10">
-              <th className="p-3 text-left">
-                Customer
-              </th>
+          <table className="w-full">
 
-              <th className="p-3 text-left">
-                Phone
-              </th>
+            <thead>
+              <tr className="border-b border-white/10">
 
-              <th className="p-3 text-left">
-                Property
-              </th>
+                <th className="p-3 text-left">
+                  Customer
+                </th>
 
-              <th className="p-3 text-left">
-                Deal Value
-              </th>
+                <th className="p-3 text-left">
+                  Phone
+                </th>
 
-              <th className="p-3 text-left">
-                Stage
-              </th>
-            </tr>
-          </thead>
+                <th className="p-3 text-left">
+                  Property
+                </th>
 
-          <tbody>
+                <th className="p-3 text-left">
+                  Deal Value
+                </th>
 
-            {deals.map((deal) => (
-              <tr
-                key={deal.id}
-                className="border-b border-white/10"
-              >
-                <td className="p-3">
-                  {deal.CustomerName}
-                </td>
+                <th className="p-3 text-left">
+                  Stage
+                </th>
 
-                <td className="p-3">
-                  {deal.Phone}
-                </td>
-
-                <td className="p-3">
-                  {deal.Property}
-                </td>
-
-                <td className="p-3">
-                  {deal.DealValue || "-"}
-                </td>
-
-                <td className="p-3">
-
-                  <select
-                    value={deal.Stage || "New Lead"}
-                    onChange={(e) =>
-                      updateStage(
-                        deal.id,
-                        e.target.value
-                      )
-                    }
-                    className="rounded-lg bg-[#0d1b2a] p-2 text-white"
-                  >
-                    <option value="New Lead">
-                      New Lead
-                    </option>
-
-                    <option value="Contacted">
-                      Contacted
-                    </option>
-
-                    <option value="Site Visit Scheduled">
-                      Site Visit Scheduled
-                    </option>
-
-                    <option value="Site Visit Done">
-                      Site Visit Done
-                    </option>
-
-                    <option value="Negotiation">
-                      Negotiation
-                    </option>
-
-                    <option value="Booked">
-                      Booked
-                    </option>
-                  </select>
-
-                </td>
               </tr>
-            ))}
+            </thead>
 
-          </tbody>
+            <tbody>
 
-        </table>
+              {deals.map((deal) => (
+
+                <tr
+                  key={deal.id}
+                  className="border-b border-white/10"
+                >
+
+                  <td className="p-3">
+                    {deal.CustomerName}
+                  </td>
+
+                  <td className="p-3">
+                    {deal.Phone}
+                  </td>
+
+                  <td className="p-3">
+                    {deal.Property}
+                  </td>
+
+                  <td className="p-3">
+                    {deal.DealValue || "-"}
+                  </td>
+
+                  <td className="p-3">
+
+                    <select
+                      value={deal.Stage || "New Lead"}
+                      onChange={(e) =>
+                        updateStage(
+                          deal.id,
+                          e.target.value
+                        )
+                      }
+                      className="rounded-lg bg-[#0d1b2a] p-2 text-white"
+                    >
+
+                      <option value="New Lead">
+                        New Lead
+                      </option>
+
+                      <option value="Contacted">
+                        Contacted
+                      </option>
+
+                      <option value="Site Visit Scheduled">
+                        Site Visit Scheduled
+                      </option>
+
+                      <option value="Site Visit Done">
+                        Site Visit Done
+                      </option>
+
+                      <option value="Negotiation">
+                        Negotiation
+                      </option>
+
+                      <option value="Booked">
+                        Booked
+                      </option>
+
+                    </select>
+
+                  </td>
+
+                </tr>
+
+              ))}
+
+            </tbody>
+
+          </table>
+
+        </div>
 
       </div>
 

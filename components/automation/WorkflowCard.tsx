@@ -1,10 +1,11 @@
+
 "use client";
 
 import { useState } from "react";
 import { useAutomation } from "@/context/AutomationContext";
 
 interface Props {
-  id: number;
+  id: string;
   title: string;
   description: string;
   active: boolean;
@@ -20,47 +21,61 @@ export default function WorkflowCard({
   onDelete,
   onToggle,
 }: Props) {
-
   const { updateWorkflow } = useAutomation();
 
   const [editing, setEditing] = useState(false);
   const [workflowTitle, setWorkflowTitle] = useState(title);
   const [workflowDescription, setWorkflowDescription] =
     useState(description);
+  const [saving, setSaving] = useState(false);
 
-  function saveChanges() {
-    updateWorkflow(id, {
-      title: workflowTitle,
-      description: workflowDescription,
-    });
+  async function saveChanges() {
+    if (!workflowTitle.trim()) {
+      alert("Workflow title cannot be empty.");
+      return;
+    }
 
-    setEditing(false);
+    try {
+      setSaving(true);
 
-    alert("✅ Workflow updated successfully.");
+      await updateWorkflow(id, {
+        title: workflowTitle.trim(),
+        description: workflowDescription.trim(),
+      });
+
+      setEditing(false);
+      alert("Workflow updated successfully.");
+    } catch (error) {
+      console.error("Workflow update failed:", error);
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Could not update workflow."
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
-
-      <div className="mb-5 flex items-center justify-between">
-
+      <div className="mb-5 flex items-center justify-between gap-4">
         {editing ? (
           <input
             value={workflowTitle}
-            onChange={(e) =>
-              setWorkflowTitle(e.target.value)
-            }
+            onChange={(e) => setWorkflowTitle(e.target.value)}
             className="w-full rounded-xl bg-[#132238] p-3 text-white outline-none"
+            placeholder="Workflow title"
           />
         ) : (
-          <h2 className="text-xl font-bold">
+          <h2 className="text-xl font-bold text-white">
             {workflowTitle}
           </h2>
         )}
 
         <button
           onClick={onToggle}
-          className={`ml-4 rounded-full px-4 py-1 text-sm font-semibold ${
+          className={`shrink-0 rounded-full px-4 py-1 text-sm font-semibold ${
             active
               ? "bg-green-500/20 text-green-400"
               : "bg-red-500/20 text-red-400"
@@ -68,7 +83,6 @@ export default function WorkflowCard({
         >
           {active ? "🟢 Active" : "🔴 Paused"}
         </button>
-
       </div>
 
       {editing ? (
@@ -79,6 +93,7 @@ export default function WorkflowCard({
           }
           className="mb-6 w-full rounded-xl bg-[#132238] p-3 text-white outline-none"
           rows={4}
+          placeholder="Workflow description"
         />
       ) : (
         <p className="mb-6 text-gray-400">
@@ -86,19 +101,33 @@ export default function WorkflowCard({
         </p>
       )}
 
-      <div className="flex gap-3">
-
+      <div className="flex flex-wrap gap-3">
         {editing ? (
-          <button
-            onClick={saveChanges}
-            className="rounded-xl bg-green-600 px-4 py-2 font-semibold hover:bg-green-500"
-          >
-            Save
-          </button>
+          <>
+            <button
+              onClick={saveChanges}
+              disabled={saving}
+              className="rounded-xl bg-green-600 px-4 py-2 font-semibold text-white hover:bg-green-500 disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save"}
+            </button>
+
+            <button
+              onClick={() => {
+                setWorkflowTitle(title);
+                setWorkflowDescription(description);
+                setEditing(false);
+              }}
+              disabled={saving}
+              className="rounded-xl bg-gray-600 px-4 py-2 font-semibold text-white hover:bg-gray-500"
+            >
+              Cancel
+            </button>
+          </>
         ) : (
           <button
             onClick={() => setEditing(true)}
-            className="rounded-xl bg-blue-600 px-4 py-2 font-semibold hover:bg-blue-500"
+            className="rounded-xl bg-blue-600 px-4 py-2 font-semibold text-white hover:bg-blue-500"
           >
             Edit
           </button>
@@ -110,13 +139,11 @@ export default function WorkflowCard({
               onDelete();
             }
           }}
-          className="rounded-xl bg-red-600 px-4 py-2 font-semibold hover:bg-red-500"
+          className="rounded-xl bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-500"
         >
           Delete
         </button>
-
       </div>
-
     </div>
   );
 }

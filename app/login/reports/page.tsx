@@ -1,243 +1,334 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../../../lib/supabase";
+import { useWorkspace } from "../../../context/WorkspaceContext";
+
+interface ReportMetrics {
+  leads: number;
+  customers: number;
+  properties: number;
+  deals: number;
+  tasks: number;
+  automations: number;
+  pipelineValue: number;
+  bookedRevenue: number;
+  conversionRate: number;
+}
+
+const initialMetrics: ReportMetrics = {
+  leads: 0,
+  customers: 0,
+  properties: 0,
+  deals: 0,
+  tasks: 0,
+  automations: 0,
+  pipelineValue: 0,
+  bookedRevenue: 0,
+  conversionRate: 0,
+};
 
 export default function ReportsPage() {
-  const [leads, setLeads] = useState(0);
-  const [customers, setCustomers] = useState(0);
-  const [properties, setProperties] = useState(0);
-  const [deals, setDeals] = useState(0);
+  const { activeWorkspace, loading: workspaceLoading } = useWorkspace();
 
-  const [pipelineValue, setPipelineValue] = useState(0);
-  const [bookedRevenue, setBookedRevenue] = useState(0);
-  const [conversionRate, setConversionRate] = useState(0);
+  const [metrics, setMetrics] = useState(initialMetrics);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    fetchReports();
-  }, []);
+  const fetchReports = useCallback(async () => {
+    if (!activeWorkspace?.id) return;
 
-  async function fetchReports() {
-    const { count: leadsCount } = await supabase
-      .from("leads")
-      .select("*", { count: "exact", head: true });
+    setLoading(true);
+    setError("");
 
-    const { count: customersCount } = await supabase
-      .from("customers")
-      .select("*", { count: "exact", head: true });
+    try {
+      const workspaceId = activeWorkspace.id;
 
-    const { count: propertiesCount } = await supabase
-      .from("properties")
-      .select("*", { count: "exact", head: true });
+      const [
+        leadsResult,
+        customersResult,
+        propertiesResult,
+        dealsResult,
+        tasksResult,
+        automationResult,
+        dealsDataResult,
+      ] = await Promise.all([
+        supabase.from("leads")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", workspaceId),
 
-    const { count: dealsCount } = await supabase
-      .from("deals")
-      .select("*", { count: "exact", head: true });
+        supabase.from("customers")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", workspaceId),
 
-    const { data: dealsData } = await supabase
-      .from("deals")
-      .select("*");
+        supabase.from("properties")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", workspaceId),
 
-    let totalPipeline = 0;
-    let totalBooked = 0;
+        supabase.from("deals")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", workspaceId),
 
-    if (dealsData) {
-      dealsData.forEach((deal: any) => {
-        const value = Number(deal.DealValueNumber || 0);
+        supabase.from("tasks")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", workspaceId),
 
-        totalPipeline += value;
+        supabase.from("workflow_executions")
+          .select("id", { count: "exact", head: true })
+          .eq("workspace_id", workspaceId),
 
-        if (deal.Stage === "Booked") {
-          totalBooked += value;
+        supabase.from("deals")
+          .select("DealValueNumber, Stage")
+          .eq("workspace_id", workspaceId),
+      ]);
+
+      const results = [
+        leadsResult,
+        customersResult,
+        propertiesResult,
+        dealsResult,
+        tasksResult,
+        automationResult,
+        dealsDataResult,
+      ];
+
+      const failedResult = results.find((result) => result.error);
+
+      if (failedResult?.error) {
+        throw new Error(failedResult.error.message);
+      }
+
+      let pipelineValue = 0;
+      let bookedRevenue = 0;
+
+      (dealsDataResult.data ?? []).forEach((deal) => {
+        const value = Number(deal.DealValueNumber ?? 0);
+
+        if (Number.isFinite(value)) {
+          pipelineValue += value;
+
+          if (deal.Stage === "Booked") {
+            bookedRevenue += value;
+          }
         }
       });
+
+      const leads = leadsResult.count ?? 0;
+      const deals = dealsResult.count ?? 0;
+
+      setMetrics({
+        leads,
+        customers: customersResult.count ?? 0,
+        properties: propertiesResult.count ?? 0,
+        deals,
+        tasks: tasksResult.count ?? 0,
+        automations: automationResult.count ?? 0,
+        pipelineValue,
+        bookedRevenue,
+        conversionRate: leads > 0 ? (deals / leads) * 100 : 0,
+      });
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Unable to load reports."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [activeWorkspace?.id]);
+
+  useEffect(() => {
+    if (workspaceLoading) return;
+
+    if (!activeWorkspace?.id) {
+      setLoading(false);
+      setError("No active workspace is available.");
+      return;
     }
 
-    const rate =
-      leadsCount && leadsCount > 0
-        ? ((dealsCount || 0) / leadsCount) * 100
-        : 0;
+    let cancelled = false;
 
-    setLeads(leadsCount || 0);
-    setCustomers(customersCount || 0);
-    setProperties(propertiesCount || 0);
-    setDeals(dealsCount || 0);
+    const load = async () => {
+      await fetchReports();
 
-    setPipelineValue(totalPipeline);
-    setBookedRevenue(totalBooked);
-    setConversionRate(rate);
+      if (cancelled) return;
+    };
+
+    void load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceLoading, activeWorkspace?.id, fetchReports]);
+
+  function exportReport() {
+    const rows = [
+      ["Metric", "Value"],
+      ["Workspace", activeWorkspace?.name ?? ""],
+      ["Total Leads", metrics.leads],
+      ["Customers", metrics.customers],
+      ["Properties", metrics.properties],
+      ["Deals", metrics.deals],
+      ["Tasks", metrics.tasks],
+      ["Automation Executions", metrics.automations],
+      ["Pipeline Value", metrics.pipelineValue],
+      ["Booked Revenue", metrics.bookedRevenue],
+      ["Lead-to-deal conversion (%)", metrics.conversionRate.toFixed(1)],
+      ["Generated At", new Date().toLocaleString("en-IN")],
+    ];
+
+    const csv = rows
+      .map((row) =>
+        row.map((value) =>
+          `"${String(value).replace(/"/g, '""')}"`
+        ).join(",")
+      )
+      .join("\n");
+
+    const blob = new Blob([csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "s8-business-report.csv";
+    link.click();
+
+    URL.revokeObjectURL(url);
   }
+
+  const formatCurrency = (value: number) =>
+    `₹${value.toLocaleString("en-IN")}`;
+
+  const cards = [
+    { label: "Total Leads", value: metrics.leads },
+    { label: "Customers", value: metrics.customers },
+    { label: "Properties", value: metrics.properties },
+    { label: "Deals", value: metrics.deals },
+    { label: "Pipeline Value", value: formatCurrency(metrics.pipelineValue), color: "text-cyan-400" },
+    { label: "Booked Revenue", value: formatCurrency(metrics.bookedRevenue), color: "text-green-400" },
+    { label: "Conversion Rate", value: `${metrics.conversionRate.toFixed(1)}%`, color: "text-yellow-400" },
+    { label: "Tasks", value: metrics.tasks },
+    { label: "Automation Executions", value: metrics.automations },
+  ];
 
   return (
     <div className="min-h-screen bg-[#081120] p-8 text-white">
-
-      <div className="mb-10 flex items-center justify-between">
-
+      <div className="mb-10 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-4xl font-bold">
-            Reports & Analytics
-          </h1>
-
+          <h1 className="text-4xl font-bold">Reports & Analytics</h1>
           <p className="mt-2 text-gray-400">
             Monitor your CRM performance and business insights
           </p>
+          <p className="mt-2 text-sm text-gray-500">
+            Workspace: {activeWorkspace?.name ?? "Loading..."}
+          </p>
         </div>
 
-        <button className="rounded-xl bg-blue-600 px-6 py-3 font-semibold hover:bg-blue-500">
-          Export Report
-        </button>
+        <div className="flex gap-3">
+          <button
+            onClick={fetchReports}
+            disabled={loading || !activeWorkspace?.id}
+            className="rounded-xl border border-white/10 px-5 py-3 font-semibold hover:bg-white/10 disabled:opacity-50"
+          >
+            Refresh
+          </button>
 
+          <button
+            onClick={exportReport}
+            disabled={loading || !!error}
+            className="rounded-xl bg-blue-600 px-6 py-3 font-semibold hover:bg-blue-500 disabled:opacity-50"
+          >
+            Export Report
+          </button>
+        </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Total Leads
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold">
-            {leads}
-          </h2>
+      {error && (
+        <div className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-red-300">
+          {error}
         </div>
+      )}
 
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Customers
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold">
-            {customers}
-          </h2>
+      {loading ? (
+        <div className="rounded-2xl bg-white/5 p-10 text-center text-gray-400">
+          Loading workspace reports...
         </div>
-
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Properties
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold">
-            {properties}
-          </h2>
-        </div>
-
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Deals
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold">
-            {deals}
-          </h2>
-        </div>
-
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Pipeline Value
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold text-cyan-400">
-            ₹{pipelineValue.toLocaleString("en-IN")}
-          </h2>
-        </div>
-
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Booked Revenue
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold text-green-400">
-            ₹{bookedRevenue.toLocaleString("en-IN")}
-          </h2>
-        </div>
-
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Conversion Rate
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold text-yellow-400">
-            {conversionRate.toFixed(1)}%
-          </h2>
-        </div>
-
-        <div className="rounded-2xl bg-white/10 p-6">
-          <p className="text-gray-400">
-            Business Health
-          </p>
-
-          <h2 className="mt-2 text-3xl font-bold text-purple-400">
-            Excellent
-          </h2>
-        </div>
-
-      </div>
-
-      <div className="mt-10 grid gap-6 lg:grid-cols-2">
-
-        <div className="rounded-3xl border border-white/10 bg-white/5 p-8">
-          <h2 className="mb-4 text-2xl font-bold">
-            Revenue Summary
-          </h2>
-
-          <div className="space-y-4">
-
-            <div className="flex justify-between rounded-xl bg-[#132238] p-4">
-              <span>Total Pipeline</span>
-              <span className="font-bold text-cyan-400">
-                ₹{pipelineValue.toLocaleString("en-IN")}
-              </span>
-            </div>
-
-            <div className="flex justify-between rounded-xl bg-[#132238] p-4">
-              <span>Booked Revenue</span>
-              <span className="font-bold text-green-400">
-                ₹{bookedRevenue.toLocaleString("en-IN")}
-              </span>
-            </div>
-
-            <div className="flex justify-between rounded-xl bg-[#132238] p-4">
-              <span>Conversion Rate</span>
-              <span className="font-bold text-yellow-400">
-                {conversionRate.toFixed(1)}%
-              </span>
-            </div>
-
+      ) : !error && (
+        <>
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {cards.map((card) => (
+              <div
+                key={card.label}
+                className="rounded-2xl bg-white/10 p-6"
+              >
+                <p className="text-gray-400">{card.label}</p>
+                <h2 className={`mt-2 text-3xl font-bold ${card.color ?? ""}`}>
+                  {card.value}
+                </h2>
+              </div>
+            ))}
           </div>
-        </div>
 
-        <div className="rounded-3xl border border-white/10 bg-white/5 p-8">
-          <h2 className="mb-4 text-2xl font-bold">
-            CRM Summary
-          </h2>
+          <div className="mt-10 grid gap-6 lg:grid-cols-2">
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-8">
+              <h2 className="mb-4 text-2xl font-bold">
+                Revenue Summary
+              </h2>
 
-          <div className="space-y-4">
+              <div className="space-y-4">
+                <div className="flex justify-between rounded-xl bg-[#132238] p-4">
+                  <span>Total Pipeline</span>
+                  <span className="font-bold text-cyan-400">
+                    {formatCurrency(metrics.pipelineValue)}
+                  </span>
+                </div>
 
-            <div className="flex justify-between rounded-xl bg-[#132238] p-4">
-              <span>Total Leads</span>
-              <span className="font-bold">{leads}</span>
+                <div className="flex justify-between rounded-xl bg-[#132238] p-4">
+                  <span>Booked Revenue</span>
+                  <span className="font-bold text-green-400">
+                    {formatCurrency(metrics.bookedRevenue)}
+                  </span>
+                </div>
+
+                <div className="flex justify-between rounded-xl bg-[#132238] p-4">
+                  <span>Lead-to-deal Conversion</span>
+                  <span className="font-bold text-yellow-400">
+                    {metrics.conversionRate.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
             </div>
 
-            <div className="flex justify-between rounded-xl bg-[#132238] p-4">
-              <span>Total Customers</span>
-              <span className="font-bold">{customers}</span>
-            </div>
+            <div className="rounded-3xl border border-white/10 bg-white/5 p-8">
+              <h2 className="mb-4 text-2xl font-bold">
+                CRM & Operations Summary
+              </h2>
 
-            <div className="flex justify-between rounded-xl bg-[#132238] p-4">
-              <span>Total Properties</span>
-              <span className="font-bold">{properties}</span>
+              <div className="space-y-4">
+                {[
+                  ["Total Leads", metrics.leads],
+                  ["Total Customers", metrics.customers],
+                  ["Total Properties", metrics.properties],
+                  ["Total Deals", metrics.deals],
+                  ["Total Tasks", metrics.tasks],
+                  ["Automation Executions", metrics.automations],
+                ].map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex justify-between rounded-xl bg-[#132238] p-4"
+                  >
+                    <span>{label}</span>
+                    <span className="font-bold">{value}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-
-            <div className="flex justify-between rounded-xl bg-[#132238] p-4">
-              <span>Total Deals</span>
-              <span className="font-bold">{deals}</span>
-            </div>
-
           </div>
-        </div>
-
-      </div>
-
+        </>
+      )}
     </div>
   );
 }

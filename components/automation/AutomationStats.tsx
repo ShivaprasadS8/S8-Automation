@@ -1,37 +1,85 @@
+
 "use client";
 
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { useAutomation } from "@/context/AutomationContext";
 
 export default function AutomationStats() {
   const { workflows } = useAutomation();
 
-  const total = workflows.length;
-  const active = workflows.filter((w) => w.active).length;
+  const [executedToday, setExecutedToday] = useState(0);
+  const [pending, setPending] = useState(0);
+  const [failed, setFailed] = useState(0);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadStats() {
+      try {
+        setLoading(true);
+
+        const startOfDay = new Date();
+        startOfDay.setHours(0, 0, 0, 0);
+
+        const [executed, pendingResult, failedResult] =
+          await Promise.all([
+            supabase
+              .from("workflow_executions")
+              .select("id", { count: "exact", head: true })
+              .gte("executed_at", startOfDay.toISOString()),
+
+            supabase
+              .from("workflow_executions")
+              .select("id", { count: "exact", head: true })
+              .eq("status", "pending"),
+
+            supabase
+              .from("workflow_executions")
+              .select("id", { count: "exact", head: true })
+              .eq("status", "failed"),
+          ]);
+
+        if (executed.error) throw executed.error;
+        if (pendingResult.error) throw pendingResult.error;
+        if (failedResult.error) throw failedResult.error;
+
+        setExecutedToday(executed.count ?? 0);
+        setPending(pendingResult.count ?? 0);
+        setFailed(failedResult.count ?? 0);
+      } catch (error) {
+        console.error("Could not load automation statistics:", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadStats();
+  }, []);
 
   const stats = [
     {
       title: "Total Workflows",
-      value: total,
+      value: workflows.length,
       color: "text-white",
     },
     {
       title: "Active",
-      value: active,
+      value: workflows.filter((w) => w.active).length,
       color: "text-green-400",
     },
     {
       title: "Executed Today",
-      value: 58,
+      value: loading ? "..." : executedToday,
       color: "text-cyan-400",
     },
     {
       title: "Pending",
-      value: 3,
+      value: loading ? "..." : pending,
       color: "text-yellow-400",
     },
     {
       title: "Failed",
-      value: 0,
+      value: loading ? "..." : failed,
       color: "text-red-400",
     },
   ];
@@ -43,10 +91,7 @@ export default function AutomationStats() {
           key={item.title}
           className="rounded-3xl border border-white/10 bg-white/5 p-6"
         >
-          <p className="text-gray-400">
-            {item.title}
-          </p>
-
+          <p className="text-gray-400">{item.title}</p>
           <h2 className={`mt-2 text-4xl font-bold ${item.color}`}>
             {item.value}
           </h2>
