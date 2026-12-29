@@ -30,6 +30,7 @@ type Workflow = {
 type ExecutionStatus = "success" | "skipped" | "failed";
 
 type ExecutionRecord = {
+  executionId?: string;
   status: ExecutionStatus;
   result: Record<string, unknown>;
 };
@@ -111,7 +112,7 @@ async function findExistingExecution(
 ): Promise<ExecutionRecord | null> {
   const { data, error } = await supabase
     .from("workflow_executions")
-    .select("status, result")
+    .select("id, status, result")
     .eq("workflow_id", workflowId)
     .eq("workspace_id", workspaceId)
     .eq("trigger_data->>event", "new_lead")
@@ -127,6 +128,7 @@ async function findExistingExecution(
   if (!data) return null;
 
   return {
+    executionId: data.id,
     status: data.status as ExecutionStatus,
     result: (data.result || {}) as Record<string, unknown>,
   };
@@ -142,7 +144,7 @@ async function saveOrGetExecution(
   result: Record<string, unknown>,
   executionError: string | null = null
 ): Promise<ExecutionRecord> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("workflow_executions")
     .insert({
       workflow_id: workflow.id,
@@ -155,10 +157,12 @@ async function saveOrGetExecution(
       },
       result,
       error: executionError,
-    });
+    })
+    .select("id")
+    .single();
 
   if (!error) {
-    return { status, result };
+    return { executionId: data.id, status, result };
   }
 
   if (error.code === "23505") {
@@ -212,6 +216,7 @@ async function executeCreateTask(
   }
 
   return {
+    executionId: response.executionId,
     status: response.status,
     result: response.result,
   };
@@ -240,6 +245,7 @@ export async function runNewLeadAutomations(
 
   const results: Array<{
     workflowId: string;
+    executionId?: string;
     status: ExecutionStatus;
     result: Record<string, unknown>;
   }> = [];
@@ -257,10 +263,18 @@ export async function runNewLeadAutomations(
       workspaceId
     );
 
-    // Return the previous result without creating another task.
-    if (existing) {
+    // Preserve completed executions. Only failed Create Task
+    // executions are eligible for database-backed recovery.
+    if (
+      existing &&
+      !(
+        existing.status === "failed" &&
+        workflow.action_type === "📋 Create Task"
+      )
+    ) {
       results.push({
         workflowId: workflow.id,
+        executionId: existing.executionId,
         status: existing.status,
         result: existing.result,
       });
@@ -338,6 +352,7 @@ export async function runNewLeadAutomations(
 
     results.push({
       workflowId: workflow.id,
+      executionId: execution.executionId,
       status: execution.status,
       result: execution.result,
     });

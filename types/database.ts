@@ -10,6 +10,7 @@ export type Json =
 // LEADS
 export interface Lead {
   id: number;
+  submission_id: string | null;
   created_at: string;
   Name: string | null;
   Phone: string | null;
@@ -190,7 +191,23 @@ type DatabaseTable<Row, Insert, Update = Partial<Row>> = {
         >;
       };
       Views: Record<string, never>;
-      Functions: Record<string, never>;
+      Functions: {
+        check_api_rate_limit: {
+          Args: {
+            p_route_key: string;
+            p_identifier_hash: string;
+            p_limit: number;
+            p_window_seconds: number;
+          };
+          Returns: {
+            allowed: boolean;
+            request_count: number;
+            remaining: number;
+            reset_at: string;
+            retry_after_seconds: number;
+          }[];
+        };
+      };
       Enums: Record<string, never>;
       CompositeTypes: Record<string, never>;
     };

@@ -4,6 +4,9 @@ import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase";
 import { createClient } from "@supabase/supabase-js";
 import { authorizeWorkspace } from "@/lib/supabase/server";
 import { runNewLeadAutomations } from "@/lib/automation/engine";
+import { checkApiRateLimit } from "@/lib/security/rate-limit";
+
+const MAX_BODY_BYTES = 4_096;
 
 export async function POST(request: Request) {
   try {
@@ -25,10 +28,71 @@ export async function POST(request: Request) {
       );
     }
 
+    const contentLengthHeader = request.headers.get("content-length");
+
+    if (contentLengthHeader !== null) {
+      if (!/^\d+$/.test(contentLengthHeader)) {
+        return NextResponse.json(
+          { success: false, error: "Invalid Content-Length header." },
+          { status: 400 }
+        );
+      }
+
+      if (Number(contentLengthHeader) > MAX_BODY_BYTES) {
+        return NextResponse.json(
+          { success: false, error: "Request is too large." },
+          { status: 413 }
+        );
+      }
+    }
+
+    if (!request.body) {
+      return NextResponse.json(
+        { success: false, error: "Request body is required." },
+        { status: 400 }
+      );
+    }
+
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+
+        totalBytes += value.byteLength;
+
+        if (totalBytes > MAX_BODY_BYTES) {
+          await reader.cancel();
+          return NextResponse.json(
+            { success: false, error: "Request is too large." },
+            { status: 413 }
+          );
+        }
+
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    const combined = new Uint8Array(totalBytes);
+    let offset = 0;
+
+    for (const chunk of chunks) {
+      combined.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+
+    const rawBody = new TextDecoder().decode(combined);
+
     let body: unknown;
 
     try {
-      body = await request.json();
+      body = JSON.parse(rawBody);
     } catch {
       return NextResponse.json(
         { success: false, error: "Invalid JSON body." },
@@ -77,28 +141,26 @@ export async function POST(request: Request) {
       );
     }
 
-    // Server-only client for the preliminary workspace lookup.
-    const secretKey = process.env.SUPABASE_SECRET_KEY;
-
-    if (!secretKey) {
-      throw new Error("Server configuration is incomplete.");
-    }
-
-    const lookupClient = createClient(
+    // Preliminary lookup uses the authenticated user's JWT and RLS.
+    const userScopedClient = createClient(
       supabaseUrl,
-      secretKey,
+      supabaseAnonKey,
       {
         auth: {
           persistSession: false,
           autoRefreshToken: false,
           detectSessionInUrl: false,
         },
+        global: {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        },
       }
     );
 
-    // Only obtain the workspace ID before membership verification.
     const { data: leadReference, error: referenceError } =
-      await lookupClient
+      await userScopedClient
         .from("leads")
         .select("id, workspace_id")
         .eq("id", leadId)
@@ -125,6 +187,51 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: "Workspace authorization failed." },
         { status: 403 }
+      );
+    }
+
+    const allowedRoles = ["company_owner", "company_admin", "manager"];
+
+    if (!allowedRoles.includes(authorizationResult.membership.role)) {
+      return NextResponse.json(
+        { success: false, error: "You do not have permission to trigger workspace automations." },
+        { status: 403 }
+      );
+    }
+
+    // Enforce a per-user, per-workspace automation API limit.
+    const rateLimit = await checkApiRateLimit(
+      authorizationResult.adminClient,
+      {
+        routeKey: "s8_new_lead_automation",
+        identifier: `${user.id}:${leadReference.workspace_id}`,
+        limit: 30,
+        windowSeconds: 60,
+      }
+    );
+
+    if (!rateLimit) {
+      return NextResponse.json(
+        { success: false, error: "Automation service temporarily unavailable." },
+        {
+          status: 503,
+          headers: { "Cache-Control": "no-store" },
+        }
+      );
+    }
+
+    if (!rateLimit.allowed) {
+      return NextResponse.json(
+        { success: false, error: "Too many automation requests. Please try again shortly." },
+        {
+          status: 429,
+          headers: {
+            "Cache-Control": "no-store",
+            "Retry-After": String(rateLimit.retryAfterSeconds),
+            "X-RateLimit-Limit": "30",
+            "X-RateLimit-Remaining": "0",
+          },
+        }
       );
     }
 

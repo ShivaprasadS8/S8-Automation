@@ -1,12 +1,14 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAutomation } from "@/context/AutomationContext";
+import { useWorkspace } from "@/context/WorkspaceContext";
 
 export default function AutomationStats() {
   const { workflows } = useAutomation();
+  const { activeWorkspace } = useWorkspace();
+  const workspaceId = activeWorkspace?.id;
 
   const [executedToday, setExecutedToday] = useState(0);
   const [pending, setPending] = useState(0);
@@ -14,10 +16,20 @@ export default function AutomationStats() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    async function loadStats() {
-      try {
-        setLoading(true);
+    let cancelled = false;
 
+    async function loadStats() {
+      if (!workspaceId) {
+        setExecutedToday(0);
+        setPending(0);
+        setFailed(0);
+        setLoading(false);
+        return;
+      }
+
+      setLoading(true);
+
+      try {
         const startOfDay = new Date();
         startOfDay.setHours(0, 0, 0, 0);
 
@@ -26,16 +38,19 @@ export default function AutomationStats() {
             supabase
               .from("workflow_executions")
               .select("id", { count: "exact", head: true })
+              .eq("workspace_id", workspaceId)
               .gte("executed_at", startOfDay.toISOString()),
 
             supabase
               .from("workflow_executions")
               .select("id", { count: "exact", head: true })
+              .eq("workspace_id", workspaceId)
               .eq("status", "pending"),
 
             supabase
               .from("workflow_executions")
               .select("id", { count: "exact", head: true })
+              .eq("workspace_id", workspaceId)
               .eq("status", "failed"),
           ]);
 
@@ -43,25 +58,27 @@ export default function AutomationStats() {
         if (pendingResult.error) throw pendingResult.error;
         if (failedResult.error) throw failedResult.error;
 
+        if (cancelled) return;
+
         setExecutedToday(executed.count ?? 0);
         setPending(pendingResult.count ?? 0);
         setFailed(failedResult.count ?? 0);
-      } catch (error) {
-        console.error("Could not load automation statistics:", error);
+      } catch (err) {
+        console.error("Could not load automation statistics:", err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     loadStats();
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
 
   const stats = [
-    {
-      title: "Total Workflows",
-      value: workflows.length,
-      color: "text-white",
-    },
+    { title: "Total Workflows", value: workflows.length, color: "text-white" },
     {
       title: "Active",
       value: workflows.filter((w) => w.active).length,

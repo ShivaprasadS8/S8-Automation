@@ -1,12 +1,8 @@
-
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
+import { supabaseUrl, supabaseAnonKey } from "@/lib/supabase/config";
 
-export const supabaseUrl =
-  "https://pocnrqadczhglcxehvsa.supabase.co";
-
-export const supabaseAnonKey =
-  "sb_publishable_QMA5APICqRfffveGPu4jlQ_PaZEwNO9";
+export { supabaseUrl, supabaseAnonKey };
 
 export const supabase = createClient<Database>(
   supabaseUrl,

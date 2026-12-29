@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import TemplateCard from "./TemplateCard";
 import { useAutomation } from "@/context/AutomationContext";
 
@@ -27,22 +27,40 @@ export default function TemplateGrid() {
   const { addWorkflow } = useAutomation();
 
   const [installed, setInstalled] = useState<string[]>([]);
+  const installingRef = useRef(new Set<string>());
 
-  function installTemplate(title: string, description: string) {
+  async function installTemplate(title: string, description: string) {
     if (installed.includes(title)) {
-      alert("✅ Template already installed.");
+      alert("Template already installed.");
       return;
     }
 
-    setInstalled((prev) => [...prev, title]);
+    if (installingRef.current.has(title)) return;
 
-    addWorkflow({
-      title,
-      description,
-      active: true,
-    });
+    installingRef.current.add(title);
 
-    alert(`🚀 "${title}" installed successfully.`);
+    try {
+      await addWorkflow({
+        title,
+        description,
+        active: true,
+      });
+
+      setInstalled((prev) =>
+        prev.includes(title) ? prev : [...prev, title]
+      );
+
+      alert(`"${title}" installed successfully.`);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Template installation failed.";
+
+      alert(`Could not install "${title}": ${message}`);
+    } finally {
+      installingRef.current.delete(title);
+    }
   }
 
   return (

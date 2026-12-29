@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -13,6 +12,9 @@ interface SaveWorkflowButtonProps {
   action: string;
   actionConfig: TaskActionConfigValue;
 }
+
+const SUPPORTED_TRIGGER = "🆕 New Lead";
+const SUPPORTED_ACTION = "📋 Create Task";
 
 export default function SaveWorkflowButton({
   trigger,
@@ -31,6 +33,13 @@ export default function SaveWorkflowButton({
       return;
     }
 
+    if (trigger !== SUPPORTED_TRIGGER || action !== SUPPORTED_ACTION) {
+      alert(
+        "This trigger/action combination is not implemented yet. Currently supported: New Lead → Create Task."
+      );
+      return;
+    }
+
     const hasCondition = Boolean(field || operator || value);
     const completeCondition = Boolean(field && operator && value);
 
@@ -39,10 +48,7 @@ export default function SaveWorkflowButton({
       return;
     }
 
-    if (
-      action === "📋 Create Task" &&
-      !actionConfig.taskTitle.trim()
-    ) {
+    if (!actionConfig.taskTitle.trim()) {
       alert("Please enter a Task Title.");
       return;
     }
@@ -65,10 +71,7 @@ export default function SaveWorkflowButton({
         conditionOperator: completeCondition ? operator : "",
         conditionValue: completeCondition ? value : "",
         actionType: action,
-        actionConfig:
-          action === "📋 Create Task"
-            ? actionConfig
-            : {},
+        actionConfig,
       });
 
       alert("Workflow saved successfully!");
@@ -95,6 +98,10 @@ export default function SaveWorkflowButton({
       >
         {saving ? "Saving..." : "💾 Save Workflow"}
       </button>
+
+      <p className="mt-3 text-center text-sm text-gray-400">
+        Currently supported: New Lead → Create Task
+      </p>
     </div>
   );
 }

@@ -21,7 +21,7 @@ export default function LoginPage() {
     // IMPORTANT: Clear any existing session first
     await supabase.auth.signOut();
   
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
@@ -35,7 +35,6 @@ export default function LoginPage() {
     }
   
     alert("LOGIN SUCCESS");
-    console.log("SESSION:", data.session);
   
     router.push("/login/dashboard");
   }

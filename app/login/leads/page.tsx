@@ -381,52 +381,6 @@ export default function LeadsPage() {
     alert("Lead Converted To Customer Successfully!");
   }
 
-  // PRESERVED EXISTING LEAD-TO-CUSTOMER CONVERSION
-  async function convertLead(lead: Lead) {
-    if (!workspaceId) {
-      alert("Workspace is not available.");
-      return;
-    }
-
-    const user = await getCurrentUser();
-    if (!user) return;
-
-    const { error: customerError } = await supabase
-      .from("customers")
-      .insert([
-        {
-          user_id: user.id,
-          workspace_id: workspaceId,
-          CustomerName: lead.Name,
-          Phone: lead.Phone,
-          InterestedProperty: "",
-          FollowUpStatus: "Not Contacted",
-        },
-      ]);
-
-    if (customerError) {
-      alert("Failed to create customer.");
-      console.error(customerError);
-      return;
-    }
-
-    const { error: deleteError } = await supabase
-      .from("leads")
-      .delete()
-      .eq("id", lead.id)
-      .eq("workspace_id", workspaceId);
-
-    if (deleteError) {
-      alert("Customer created but lead not deleted.");
-      console.error(deleteError);
-      return;
-    }
-
-    alert("Lead Converted Successfully!");
-
-    await fetchLeads();
-  }
-
   async function deleteLead(id: number) {
     if (!workspaceId) {
       alert("Workspace is not available.");

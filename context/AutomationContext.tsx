@@ -45,6 +45,8 @@ export function AutomationProvider({
 }) {
   const { activeWorkspace } = useWorkspace();
   const workspaceId = activeWorkspace?.id;
+  const workspaceIdRef = useRef(workspaceId);
+  workspaceIdRef.current = workspaceId;
 
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -131,7 +133,8 @@ export function AutomationProvider({
   }, [refreshWorkflows]);
 
   async function addWorkflow(workflow: Omit<Workflow, "id">) {
-    if (!workspaceId) {
+    const targetWorkspaceId = workspaceId;
+    if (!targetWorkspaceId) {
       throw new Error("Please select a workspace first.");
     }
 
@@ -142,6 +145,9 @@ export function AutomationProvider({
 
     if (authError) throw authError;
     if (!user) throw new Error("Please sign in first.");
+    if (workspaceIdRef.current !== targetWorkspaceId) {
+      throw new Error("Workspace changed. Please try again.");
+    }
 
     const now = new Date().toISOString();
 
@@ -150,7 +156,7 @@ export function AutomationProvider({
       .insert({
         id: crypto.randomUUID(),
         user_id: user.id,
-        workspace_id: workspaceId,
+        workspace_id: targetWorkspaceId,
         name: workflow.title,
         description: workflow.description,
         trigger_type: workflow.triggerType || "Not configured",
@@ -166,7 +172,9 @@ export function AutomationProvider({
 
     if (insertError) throw insertError;
 
-    await refreshWorkflows();
+    if (workspaceIdRef.current === targetWorkspaceId) {
+      await refreshWorkflows();
+    }
   }
 
   async function updateWorkflow(

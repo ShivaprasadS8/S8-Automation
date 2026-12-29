@@ -1,5 +1,5 @@
 export const supabaseUrl =
-  "https://pocnrqadczhglcxehvsa.supabase.co";
+  process.env.NEXT_PUBLIC_SUPABASE_URL!;
 
 export const supabaseAnonKey =
-  "YOUR_EXISTING_PUBLISHABLE_KEY";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
