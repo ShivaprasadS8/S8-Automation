@@ -326,20 +326,43 @@ export default function LeadsPage() {
     const user = await getCurrentUser();
     if (!user) return;
 
-    const { error } = await supabase
-      .from("deals")
-      .insert([
-        {
-          user_id: user.id,
-          workspace_id: workspaceId,
-          CustomerName: lead.Name,
-          Phone: lead.Phone || "",
-          Property: lead.Location || "",
-          Stage: "New Lead",
-          DealValue: lead.Budget || "",
-          DealValueNumber: 0,
-        },
-      ]);
+    const budgetText = String(lead.Budget ?? "")
+      .trim()
+      .toLowerCase()
+      .replace(/,/g, "");
+
+    let dealValueNumber: number | null = null;
+
+    const lakhMatch = budgetText.match(
+      /^(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)$/
+    );
+
+    const croreMatch = budgetText.match(
+      /^(\d+(?:\.\d+)?)\s*(?:cr|crore|crores)$/
+    );
+
+    if (lakhMatch) {
+      dealValueNumber = Math.round(Number(lakhMatch[1]) * 100000);
+    } else if (croreMatch) {
+      dealValueNumber = Math.round(Number(croreMatch[1]) * 10000000);
+    } else if (/^\d{6,}$/.test(budgetText)) {
+      const amount = Number(budgetText);
+      if (Number.isSafeInteger(amount)) {
+        dealValueNumber = amount;
+      }
+    }
+
+    const { error } = await supabase.from("deals").insert([{
+      user_id: user.id,
+      workspace_id: workspaceId,
+      lead_id: lead.id,
+      CustomerName: lead.Name,
+      Phone: lead.Phone || "",
+      Property: lead.Location || "",
+      Stage: "New Lead",
+      DealValue: lead.Budget || "",
+      DealValueNumber: dealValueNumber,
+    }]);
 
     if (error) {
       alert("Failed to convert lead.");
@@ -365,16 +388,22 @@ export default function LeadsPage() {
         {
           user_id: user.id,
           workspace_id: workspaceId,
+          lead_id: lead.id,
           CustomerName: lead.Name,
           Phone: lead.Phone || "",
           InterestedProperty: lead.Location || "",
+          Budget: lead.Budget || "",
           FollowUpStatus: "Not Contacted",
         },
       ]);
 
     if (error) {
-      alert("Failed to convert lead.");
-      console.error(error);
+      if (error.code === "23505") {
+        alert("This lead has already been converted to a customer.");
+      } else {
+        alert("Failed to convert lead to customer.");
+        console.error(error);
+      }
       return;
     }
 

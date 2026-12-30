@@ -42,6 +42,7 @@ export interface Customer {
   FollowUpStatus: string | null;
   user_id: string | null;
   workspace_id: string | null;
+  lead_id: number | null;
 }
 
 // DEALS
@@ -56,6 +57,7 @@ export interface Deal {
   DealValueNumber: number | null;
   user_id: string | null;
   workspace_id: string | null;
+  lead_id: number | null;
 }
 
 // PROPERTIES
