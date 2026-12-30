@@ -62,6 +62,44 @@ export default function DealsPage() {
     }
   }
 
+  async function updateDealValue(deal: Deal) {
+    if (!workspaceId) {
+      alert("Workspace is not available.");
+      return;
+    }
+
+    const raw = window.prompt(
+      "Enter actual negotiated deal value in rupees (numbers only):",
+      deal.DealValueNumber?.toString() || ""
+    );
+
+    if (raw === null) return;
+
+    const amount = raw.trim() === "" ? null : Number(raw.replace(/,/g, ""));
+
+    if (amount !== null && (!Number.isSafeInteger(amount) || amount < 0)) {
+      alert("Enter a valid non-negative amount in rupees.");
+      return;
+    }
+
+    const { error } = await supabase
+      .from("deals")
+      .update({
+        DealValue: amount === null ? null : String(amount),
+        DealValueNumber: amount,
+      })
+      .eq("id", deal.id)
+      .eq("workspace_id", workspaceId);
+
+    if (error) {
+      console.error("Deal value update failed:", error);
+      alert("Failed to update deal value.");
+      return;
+    }
+
+    await fetchDeals();
+  }
+
   async function updateStage(
     id: number,
     stage: string
@@ -210,13 +248,12 @@ export default function DealsPage() {
                   Property
                 </th>
 
-                <th className="p-3 text-left">
-                  Deal Value
-                </th>
-
-                <th className="p-3 text-left">
-                  Stage
-                </th>
+                <th className="p-3 text-left">Original Budget</th>
+                <th className="p-3 text-left">Actual Deal Value</th>
+                <th className="p-3 text-left">Source</th>
+                <th className="p-3 text-left">Follow-up</th>
+                <th className="p-3 text-left">Notes</th>
+                <th className="p-3 text-left">Stage</th>
 
               </tr>
             </thead>
@@ -243,7 +280,28 @@ export default function DealsPage() {
                   </td>
 
                   <td className="p-3">
-                    {deal.DealValue || "-"}
+                    {deal.Budget || "-"}
+                  </td>
+
+                  <td className="p-3">
+                    <div>₹{Number(deal.DealValueNumber || 0).toLocaleString("en-IN")}</div>
+                    <button
+                      type="button"
+                      onClick={() => updateDealValue(deal)}
+                      className="mt-1 rounded bg-cyan-700 px-3 py-1 text-xs"
+                    >
+                      Edit value
+                    </button>
+                  </td>
+
+                  <td className="p-3">{deal.Source || "-"}</td>
+                  <td className="p-3">
+                    {deal.follow_up_date
+                      ? new Date(deal.follow_up_date).toLocaleDateString("en-IN")
+                      : "-"}
+                  </td>
+                  <td className="max-w-xs whitespace-pre-wrap p-3">
+                    {deal.Notes || "-"}
                   </td>
 
                   <td className="p-3">

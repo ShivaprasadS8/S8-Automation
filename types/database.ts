@@ -55,6 +55,10 @@ export interface Deal {
   Stage: string | null;
   DealValue: string | null;
   DealValueNumber: number | null;
+  Budget: string | null;
+  Source: string | null;
+  Notes: string | null;
+  follow_up_date: string | null;
   user_id: string | null;
   workspace_id: string | null;
   lead_id: number | null;

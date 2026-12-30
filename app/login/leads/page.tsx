@@ -326,32 +326,6 @@ export default function LeadsPage() {
     const user = await getCurrentUser();
     if (!user) return;
 
-    const budgetText = String(lead.Budget ?? "")
-      .trim()
-      .toLowerCase()
-      .replace(/,/g, "");
-
-    let dealValueNumber: number | null = null;
-
-    const lakhMatch = budgetText.match(
-      /^(\d+(?:\.\d+)?)\s*(?:l|lac|lakh|lakhs)$/
-    );
-
-    const croreMatch = budgetText.match(
-      /^(\d+(?:\.\d+)?)\s*(?:cr|crore|crores)$/
-    );
-
-    if (lakhMatch) {
-      dealValueNumber = Math.round(Number(lakhMatch[1]) * 100000);
-    } else if (croreMatch) {
-      dealValueNumber = Math.round(Number(croreMatch[1]) * 10000000);
-    } else if (/^\d{6,}$/.test(budgetText)) {
-      const amount = Number(budgetText);
-      if (Number.isSafeInteger(amount)) {
-        dealValueNumber = amount;
-      }
-    }
-
     const { error } = await supabase.from("deals").insert([{
       user_id: user.id,
       workspace_id: workspaceId,
@@ -360,13 +334,21 @@ export default function LeadsPage() {
       Phone: lead.Phone || "",
       Property: lead.Location || "",
       Stage: "New Lead",
-      DealValue: lead.Budget || "",
-      DealValueNumber: dealValueNumber,
+      Budget: lead.Budget || null,
+      Source: lead.Source || null,
+      Notes: lead.Notes || null,
+      follow_up_date: lead.follow_up_date || null,
+      DealValue: null,
+      DealValueNumber: null,
     }]);
 
     if (error) {
-      alert("Failed to convert lead.");
-      console.error(error);
+      console.error("Deal conversion failed:", error);
+      alert(
+        error.code === "23505"
+          ? "This lead has already been converted into a deal."
+          : "Failed to convert lead. Please try again."
+      );
       return;
     }
 
