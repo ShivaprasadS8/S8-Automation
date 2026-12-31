@@ -372,26 +372,29 @@ export async function POST(req: Request) {
     let automationResults = null;
     let automationStatus = "processed";
 
-    try {
-      automationResults = await runNewLeadAutomations(
-        adminClient,
-        data,
-        INTERNAL_OWNER_ID,
-        INTERNAL_WORKSPACE_ID
-      );
+    if (isDuplicate) {
+      automationStatus = "duplicate_skipped";
+    } else {
+      try {
+        automationResults = await runNewLeadAutomations(
+          adminClient,
+          data,
+          INTERNAL_OWNER_ID,
+          INTERNAL_WORKSPACE_ID
+        );
 
-      if (automationResults.some((item) => item.status === "failed")) {
+        if (automationResults.some((item) => item.status === "failed")) {
+          automationStatus = "failed";
+        }
+      } catch (automationError) {
         automationStatus = "failed";
+        console.error(
+          "Website lead automation failed:",
+          automationError instanceof Error
+            ? automationError.message
+            : "Unknown error"
+        );
       }
-    } catch (automationError) {
-      automationStatus = "failed";
-
-      console.error(
-        "Website lead automation failed:",
-        automationError instanceof Error
-          ? automationError.message
-          : "Unknown error"
-      );
     }
 
     return NextResponse.json(
